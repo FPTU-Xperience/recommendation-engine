@@ -70,6 +70,9 @@ def tags(value, name, canonical=False):
 
 
 def discovery_tag_id(value):
+    if isinstance(value, str) and re.fullmatch(r"host-club:[1-9][0-9]{0,9}", value):
+        positive_int(int(value.removeprefix("host-club:")), "host club ID")
+        return value
     require(isinstance(value, str) and TAG_ID.fullmatch(value), "Invalid discovery tag ID.")
     return value
 
@@ -125,6 +128,10 @@ def candidate(row, kind):
     require(isinstance(row.get("campusCode"), str) and row["campusCode"] in CAMPUSES, "Unknown candidate campus.")
     interests = tags(row.get("interestIds"), "interestIds", True)
     discovery_tags = [discovery_tag_id(tag) for tag in array(row.get("tagIds", []), "tagIds", 18)]
+    for tag in discovery_tags:
+        if tag.startswith("host-club:"):
+            require(kind == "activity" and tag == f"host-club:{row.get('clubId')}",
+                    "Host tag must match the activity's organizing club.")
     require(len(set(discovery_tags)) == len(discovery_tags), "Duplicate discovery tag IDs.")
     tags(row.get("majorCodes"), "majorCodes")
     vector = object_value(row.get("pillarWeights"), "pillarWeights", set(PILLARS))
