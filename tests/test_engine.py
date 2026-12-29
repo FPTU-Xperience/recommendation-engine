@@ -88,6 +88,35 @@ class EngineTests(unittest.TestCase):
         matched["eligibleUserIds"] = []
         self.assertEqual([row["id"] for row in result(self.data)["activities"]], [activity["id"]])
 
+    def test_host_tag_matches_an_activity_and_its_engagement_signal(self):
+        tag = "host-club:7"
+        self.student["tagAffinities"] = {tag: 0.5}
+        self.student["sourceVersions"]["engagement"] = {"version": "click", "asOf": self.data["asOf"]}
+        self.data["activities"][0]["tagIds"] = ["experience:Research", tag, "custom:" + "a" * 64]
+        output = result(self.data)
+        self.assertTrue(output["clubs"])
+        self.assertIn({"code": "TAG_INTEREST_MATCH", "tagIds": [tag]}, output["activities"][0]["reasons"])
+
+    def test_host_tag_requires_a_matching_positive_club_id(self):
+        activity = self.data["activities"][0]
+        for club, suffix in [(7, "8"), (None, "7"), (7, "07"), (7, "+7"), (7, "7 "), (7, "7.0")]:
+            with self.subTest(club=club, suffix=suffix), self.assertRaises(ValidationError):
+                activity.update(clubId=club, tagIds=["host-club:" + suffix])
+                recommend(self.data)
+        activity.update(clubId=7, tagIds=[])
+        self.data["clubs"][0]["tagIds"] = ["host-club:7"]
+        with self.assertRaises(ValidationError):
+            recommend(self.data)
+
+    def test_host_affinity_must_fit_the_feed_id_range(self):
+        self.student["sourceVersions"]["engagement"] = {"version": "click", "asOf": self.data["asOf"]}
+        for suffix in ("0", "-1", "07", "2147483648", "x", "７"):
+            with self.subTest(suffix=suffix):
+                self.student["tagAffinities"] = {"host-club:" + suffix: 0.5}
+                output = result(self.data)
+                self.assertEqual(output["status"], "UNAVAILABLE")
+                self.assertEqual(output["warnings"], ["INVALID_INPUT"])
+
     def test_campus_activity_keeps_campus_and_registration_checks(self):
         activity = self.data["activities"][0]
         activity.update(clubId=None, isInternal=False)
